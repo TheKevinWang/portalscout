@@ -2,7 +2,7 @@
 
 PortalScout helps you find a company's AWS single sign-on (SSO) start URL, such as for AWS phishing. Give it a list of possible addresses and it shows which ones reach a sign-in page and what that page says about the organization. 
 
-Use your cloud recon tool to collect candidate aliases or subdomains. AWS Builder ID also uses an `awsapps.com` address and loaded successfully (HTTP 200) in the example below. PortalScout opens each distinct candidate in Chrome and follows redirects to check whether it reaches an AWS IAM Identity Center sign-in form. The JSON Lines report includes the outcome and any organization name or domain it can infer, with the source URL and evidence for each inference.
+Use your cloud recon tool to collect candidate aliases or subdomains. AWS Builder ID also uses an `awsapps.com` address and loaded successfully (HTTP 200) in the example below. PortalScout opens each distinct candidate in Chrome using zendriver and follows redirects to check whether it reaches an AWS IAM Identity Center sign-in form. The JSON Lines report includes the outcome and any organization name or domain it can infer, with the source URL and evidence for each inference.
 
 ## Check a candidate list
 
