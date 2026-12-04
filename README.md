@@ -17,8 +17,10 @@ With Chrome installed, install PortalScout and run the checker. The standard ins
 
 ```sh
 python -m pip install -e .
-python -m portalscout --input candidates.txt --output results.jsonl
+python -m portalscout --input candidates.txt --workers 2 --output results.jsonl
 ```
+
+Set `--workers` (or `--threads`) to check several candidates at once in separate Chrome tabs. The default is one worker. Parallel results can appear out of input order.
 
 These are selected fields from the recorded JSON Lines report.
 
