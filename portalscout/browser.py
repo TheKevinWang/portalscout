@@ -1,4 +1,4 @@
-"""Sequential public-page checks using Zendriver and Chrome."""
+"""Public-page checks using Zendriver and Chrome."""
 
 import asyncio
 from contextlib import suppress
@@ -79,6 +79,15 @@ class Options:
     keep_open: bool = False
     trace_dir: Path | None = None
     proxy: str | None = None
+    workers: int = 1
+
+    def __post_init__(self) -> None:
+        if self.workers < 1:
+            raise ValueError("--workers must be a positive integer")
+        if self.trace_dir is not None and self.workers > 1:
+            raise ValueError(
+                "--trace-dir requires one worker because the browser shares a trace recorder"
+            )
 
 
 async def inspect_candidate(
@@ -268,19 +277,48 @@ async def scan(candidates, options: Options):
                 f"--proxy-server={proxy.scheme}://{proxy.netloc}",
                 "--proxy-bypass-list=<-loopback>",
             ]
+    if options.workers > 1 and not options.cdp:
+        browser_args = kwargs.setdefault("browser_args", [])
+        browser_args.append("--disable-background-timer-throttling")
     browser = await asyncio.wait_for(zendriver.start(**kwargs), timeout=options.timeout)
+
+    async def check_candidate(candidate, url, delay=0):
+        if delay:
+            await asyncio.sleep(delay)
+        result = await inspect_candidate(
+            browser, url, options.timeout, options.keep_open, options.trace_dir
+        )
+        return {
+            "candidate": candidate,
+            "start_url": url,
+            "checked_at": datetime.now(timezone.utc).isoformat(),
+            **result,
+        }
+
+    pending = set()
     try:
-        for index, (candidate, url) in enumerate(candidates):
-            if index:
-                await asyncio.sleep(options.delay)
-            result = await inspect_candidate(
-                browser, url, options.timeout, options.keep_open, options.trace_dir
+        remaining = iter(candidates)
+        for _, (candidate, url) in zip(range(options.workers), remaining):
+            pending.add(asyncio.create_task(check_candidate(candidate, url)))
+        while pending:
+            completed, _ = await asyncio.wait(
+                pending, return_when=asyncio.FIRST_COMPLETED
             )
-            yield {
-                "candidate": candidate,
-                "start_url": url,
-                "checked_at": datetime.now(timezone.utc).isoformat(),
-                **result,
-            }
+            for task in completed:
+                row = task.result()
+                pending.remove(task)
+                yield row
+                next_candidate = next(remaining, None)
+                if next_candidate is not None:
+                    pending.add(
+                        asyncio.create_task(
+                            check_candidate(*next_candidate, delay=options.delay)
+                        )
+                    )
     finally:
-        await asyncio.wait_for(browser.stop(), CLEANUP_TIMEOUT)
+        try:
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
+        finally:
+            await asyncio.wait_for(browser.stop(), CLEANUP_TIMEOUT)

@@ -3,7 +3,7 @@
 import argparse
 import asyncio
 from collections import Counter
-from contextlib import ExitStack
+from contextlib import ExitStack, aclosing
 from itertools import chain
 import json
 import math
@@ -58,7 +58,14 @@ def parser() -> argparse.ArgumentParser:
         "--delay",
         type=nonnegative_number,
         default=2,
-        help="Seconds between candidates (default 2)",
+        help="Seconds between candidates for each worker (default 2)",
+    )
+    result.add_argument(
+        "--workers",
+        "--threads",
+        type=int,
+        default=1,
+        help="Maximum concurrent checks (default 1)",
     )
     result.add_argument(
         "--trace-dir",
@@ -110,8 +117,9 @@ def prepare(values):
 
 
 async def write_results(candidates, options, emit, scanner=scan):
-    async for row in scanner(candidates, options):
-        emit(row)
+    async with aclosing(scanner(candidates, options)) as rows:
+        async for row in rows:
+            emit(row)
 
 
 def main(argv=None) -> int:
@@ -122,6 +130,15 @@ def main(argv=None) -> int:
             "--keep-open requires --cdp so the existing browser can be left running"
         )
     try:
+        options = Options(
+            timeout=args.timeout,
+            delay=args.delay,
+            cdp=args.cdp,
+            keep_open=args.keep_open,
+            trace_dir=args.trace_dir,
+            proxy=args.proxy,
+            workers=args.workers,
+        )
         with ExitStack() as inputs:
             lines = ()
             if args.input:
@@ -161,18 +178,11 @@ def main(argv=None) -> int:
             for row in rejected:
                 emit(row)
             if candidates:
-                options = Options(
-                    args.timeout,
-                    args.delay,
-                    args.cdp,
-                    args.keep_open,
-                    args.trace_dir,
-                    args.proxy,
-                )
                 asyncio.run(write_results(candidates, options, emit))
         except KeyboardInterrupt:
             print(
-                "Interrupted. Completed observations have been saved.", file=sys.stderr
+                "Interrupted. Report records already written have been preserved.",
+                file=sys.stderr,
             )
             return 130
         except Exception as error:

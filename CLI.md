@@ -33,11 +33,15 @@ Pass names as positional arguments, use `--input FILE`, or pipe the list to `--i
 Get-Content candidates.txt | python -m portalscout --input -
 ```
 
-Each candidate gets a fresh browser tab. The default deadline is 30 seconds per candidate, with a two-second delay between candidates. Adjust them with `--timeout` and `--delay`.
+Each candidate gets a fresh browser tab. Set `--workers` or `--threads` to check several candidates at once in the same Chrome session. The default is one worker. The deadline defaults to 30 seconds per candidate, and each worker waits two seconds after a check before starting its next candidate. Adjust these with `--timeout` and `--delay`.
+
+```powershell
+python -m portalscout --input candidates.txt --workers 4 --output results.jsonl
+```
 
 ## Read the report
 
-PortalScout writes JSON Lines, with one complete JSON object per line. `--output` creates a new UTF-8 file and preserves existing files. Without it, records go to standard output. The status summary goes to standard error. Each completed record is flushed immediately.
+PortalScout writes JSON Lines, with one complete JSON object per line. `--output` creates a new UTF-8 file and preserves existing files. Without it, records go to standard output. The status summary goes to standard error. Each completed record is flushed immediately. With multiple workers, results can appear out of input order.
 
 | Status | Meaning |
 | --- | --- |
@@ -77,7 +81,9 @@ Exit codes are `0` for a completed run with no transport errors or malformed inp
 
 ## Diagnose a run
 
-To leave result tabs open in an existing Chrome debugging session, add its HTTP endpoint with `--cdp` and pass `--keep-open`. With a Zendriver build that supports Playwright traces, add `--trace-dir .artifacts/debug` to save one trace per candidate. Trace snapshots can contain transient authentication parameters. Keep them local.
+To leave result tabs open in an existing Chrome debugging session, add its HTTP endpoint with `--cdp` and pass `--keep-open`. With a Zendriver build that supports Playwright traces, use one worker and add `--trace-dir .artifacts/debug` to save one trace per candidate. Trace snapshots can contain transient authentication parameters. Keep them local.
+
+For parallel checks, PortalScout disables Chrome's background timer throttling on browsers it launches so delayed sign-in content can load in each tab. When attaching with `--cdp`, set `--disable-background-timer-throttling` when launching Chrome. [Chrome background timer behavior](https://developer.chrome.com/blog/background_tabs/#opt-outs)
 
 ```powershell
 python -m portalscout --input candidates.txt --cdp http://127.0.0.1:9222 --keep-open
